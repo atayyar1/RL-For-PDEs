@@ -1,5 +1,4 @@
-\documentclass[11pt]{article}
-\input{preamble}
+The menu contains every shape of $s$ cells, with $R=\NUM{4}$ and $D=3$, that is admissible for every speed in the range of the solution and stable when used at every point of the grid, in the sense that its amplification factor for a Fourier mode of the frozen operator does not exceed \NUM{1.02} per time step.\input{preamble}
 
 %% ---------- Title ----------
 \title{Reinforcement Learning for Discovering Integration Schemes\\
@@ -24,19 +23,23 @@ Numerical methods for time-dependent partial differential equations (PDEs) compu
 \end{abstract}
 
 %% ================================================================
-%%  INTRODUCTION  (no heading in Nature format; ~600--800 words)
-%%  Beats:
-%%   (1) Solvers compute the whole field; many tasks need u at one point.
-%%   (2) The value at one point depends only on its domain of dependence,
-%%       and only part of it matters (adjoint / Green's function).
-%%   (3) Goal-oriented adaptivity (DWR) exploits this, but a posteriori,
-%%       on a global mesh, by iteration. Learned discretizations and
-%%       RL for AMR learn resolution, but still on the whole field.
-%%   (4) Here: a backward map from the query, built a priori by an agent;
-%%       goal-oriented adaptivity taken to its limit.
-%%   (5) Results in one paragraph; the physics the agent recovers.
+%%  INTRODUCTION  (v2.1, framing A; no heading in Nature format)
+%%  P1 accuracy vs cost set by placement | P2 AMR/DWR | P3 ML, RL-AMR,
+%%  credit assignment | P4 MAIN CLAIM | P5 instance u(z*) | P6 results
 %% ================================================================
-\TODO{introduction}
+Every numerical method for a partial differential equation (PDE) trades accuracy against cost, and the trade is decided by where the method places its points. The right placement depends on the equation and its regime: transport carries information along characteristics, diffusion spreads it, and stiff higher-order terms restrict which discretizations remain stable. A uniform grid ignores this structure, spending the same resolution on smooth regions as on sharp ones, and on regions that do not affect the quantity being computed as on those that do.
+
+Adaptive mesh refinement addresses this by concentrating resolution where an error indicator is large~\cite{berger1984adaptive}, and goal-oriented adaptivity directs it towards a specific quantity of interest: the dual-weighted residual method weighs the local residual of each cell by the solution of an adjoint problem, which yields an error estimate for that quantity and an indicator of where to refine~\cite{becker2001optimal,giles2002adjoint}. These estimates are rigorous, but they are a posteriori: the primal and adjoint problems are solved on a mesh that covers the whole domain, the error is estimated, cells are marked by a fixed rule, and the cycle is repeated.
+
+In machine learning, learned discretizations replace hand-designed stencil coefficients with coefficients optimized on high-resolution simulations~\cite{barsinai2019learning,kochkov2021machine}, while neural surrogates learn the solution rather than the method~\cite{raissi2019physics,lu2021learning,li2021fourier}. Reinforcement learning, which learns from a reward rather than from labelled solutions, has been used to discover turbulence closures~\cite{novati2021automating} and to decide where to refine a mesh, treating refinement as a sequence of decisions~\cite{yang2023reinforcement,freymuth2023swarm}. Both refinement studies identify credit assignment as the central difficulty: the quality of a mesh is known only once the solution has been computed, and it is unclear which of the many decisions caused the final error. The decisions are, moreover, still taken on a mesh of the whole domain. More broadly, the gains reported for learned PDE solvers often shrink when they are compared against strong baselines~\cite{mcgreivy2024weak}.
+
+In this work, we view the discretization of a given quantity of interest as a sequence of local choices, made one stencil at a time, and use a discrete adjoint to obtain the exact contribution of each choice to the final error. Propagating the stencil weights back from the quantity of interest assigns every point $p$ an influence $\beta_p$, and the error in the quantity of interest is then exactly $e=\sum_p \beta_p\delta_p$, the sum of the local errors $\delta_p$ weighted by their influences. This identity converts a terminal objective, available only once the computation is complete, into a reward for each individual decision. The assignment of credit is therefore exact, and only the local errors need to be estimated, which can be done a priori from a coarse first pass without access to the exact solution. An agent trained with this reward thus learns how to discretize rather than what the solution is.
+
+We demonstrate the idea on the most local quantity of interest, the value of the solution of a time-dependent PDE at a single query point $\zstar=(x^*,t^*)$, for which the discretization is built backward from the query: each point selects a stencil of neighbours at earlier times, the neighbours join the map, and the construction continues until it reaches the initial and boundary data, after which a forward pass evaluates only the points of the map. The stencil weights follow from a Taylor expansion constrained by the PDE, so every admissible stencil is consistent, and what the agent chooses is the geometry of each stencil and, with it, which part of the domain of dependence is resolved at all. Refinement and solution thus become a single backward construction, and no mesh of the whole domain is ever formed. Other methods also compute a solution at one point, through stochastic representations~\cite{muller1956some,sawhney2020monte,han2018solving,hutzenthaler2020overcoming} or characteristics, but each relies on specific structure, namely a diffusion-type operator or hyperbolicity, whereas the construction here needs only that the PDE fix the Taylor weights and applies unchanged to a fourth-order equation.
+
+We test the method on Burgers' equation, an advection--diffusion equation with a spatially varying velocity, and the Kuramoto--Sivashinsky equation, which is fourth order and stiff. Compared at equal cost~\cite{mcgreivy2024weak} with classical explicit schemes, the dual-weighted residual method and, for Kuramoto--Sivashinsky, an exponential time-differencing spectral solver, the learned maps \TODO{headline result}, on query points not seen in training. Beyond accuracy, the learned policy recovers physical structure that it was never given: its influence follows the backward characteristic of Burgers' equation to within \NUM{0.3} grid cells until close to the initial data,
+%% SOURCE: Advisor update Nov 2026, slide 19 (multi-query agent, old LW guess, greedy menu). Re-measure on the final agent.
+and on Kuramoto--Sivashinsky it chooses wide stencils where compact ones would be unstable \TODO{confirm after KS training}.
 
 %% ================================================================
 %%  RESULTS  (one subsection per main figure; <= 6 display items)
@@ -80,49 +83,123 @@ Numerical methods for time-dependent partial differential equations (PDEs) compu
 \TODO{discussion, limitations, outlook}
 
 %% ================================================================
-%%  METHODS  (after the main text in Nature format; full detail)
+%%  METHODS  (v1, Nov 23 2026; Burgers-style method: pass-1 guess,
+%%  rule-built menu, a-priori score in the reward, no stops)
 %% ================================================================
 \section*{Methods}
 
 \subsection*{Problem setting}
 \label{sec:m-setting}
-\TODO{PDE class, grid, query $\zstar=(x^*,t^*)$, known data}
+We consider a scalar evolution equation of spatial order $m$,
+\begin{equation}
+  u_t = F\bigl(u, \partial_x u, \dots, \partial_x^m u\bigr), \qquad x\in[0,1],\quad t\in[0,T],
+  \label{eq:pde}
+\end{equation}
+with initial data $u(x,0)=u_0(x)$ and Dirichlet data at the walls. The equation is discretized on a uniform grid $x_i=i\Delta x$, $t^n=n\Delta t$, and we write $p=(i,n)$ for a grid point and $u_p$ for the exact solution there. The values on the initial level and on the outer $m/2$ columns at each wall are known data, and we denote the set of these points by $\mathcal{K}$; every other grid value is unknown. Given a query point $\zstar=(i^*,n^*)$, the task is to compute an approximation $\uhat(\zstar)$ of $u(\zstar)$ while evaluating as few unknown grid values as possible.
 
 \subsection*{Taylor weights and admissible stencils}
 \label{sec:m-weights}
-\TODO{min-norm weights, rows, admissibility}
+Every unknown point $p$ that the method evaluates is approximated from a stencil $\Sset(p)=\{q_1,\dots,q_s\}$ of grid points on earlier time levels,
+\begin{equation}
+  \uhat_p = \sum_{q\in\Sset(p)} w_q\,\uhat_q ,
+  \label{eq:stencil}
+\end{equation}
+where $\uhat_q=u_q$ if $q\in\mathcal{K}$. The weights are determined by the equation. At $p$, the operator in \cref{eq:pde} is frozen to its linear part with constant coefficients,
+\begin{equation}
+  u_t = -a\,\partial_x u + \sum_{k=2}^{m}\ell_k\,\partial_x^k u ,
+  \label{eq:frozen}
+\end{equation}
+where $a$ is the local transport speed (for Burgers' equation $a=u_p$) and $\ell_k$ are the coefficients of the linear higher-order terms. For a solution of \cref{eq:frozen}, the value at an offset $(\Delta x,\Delta t)$ from $p$ follows from the exponential of the operator,
+\begin{equation}
+  u(x_p+\Delta x,\,t_p+\Delta t)
+  = \exp\!\Bigl[(\Delta x-a\Delta t)\,\partial_x+\Delta t\sum_{k=2}^{m}\ell_k\,\partial_x^k\Bigr]u(x_p,t_p)
+  = \sum_{j\ge0} c_j(\Delta x,\Delta t)\,\partial_x^j u(x_p,t_p),
+  \label{eq:series}
+\end{equation}
+where $c_j$ are the coefficients of the power series of $\exp\bigl[(\Delta x-a\Delta t)z+\Delta t\sum_k\ell_k z^k\bigr]$ in $z$. We require the stencil to reproduce the first $r=m+1$ terms of this series exactly,
+\begin{equation}
+  \sum_{q\in\Sset(p)} w_q\,c_j(\Delta x_q,\Delta t_q) = \delta_{j0}, \qquad j=0,\dots,r-1,
+  \label{eq:rows}
+\end{equation}
+where $(\Delta x_q,\Delta t_q)$ is the offset of $q$ from $p$. The stencil is therefore exact for every solution of the frozen equation that is a polynomial in $x$ of degree less than $r$. For a second-order equation ($m=2$, $\ell_2=\alpha$), the three conditions are $\sum_q w_q=1$, $\sum_q w_q\xi_q=0$ and $\sum_q w_q(\tfrac12\xi_q^2+\alpha\Delta t_q)=0$, with $\xi_q=\Delta x_q-a\Delta t_q$ the offset in the frame moving with the local speed. When the speed varies in space, as in the advection--diffusion test problem, the second condition includes the first-order variation of $a$ across the stencil. Each condition $j$ is scaled by $h^{-j}$, with $h=\max\bigl(\max_q|\Delta x_q|,\ \max_k(|\ell_k|\max_q|\Delta t_q|)^{1/k}\bigr)$, and among the solutions of \cref{eq:rows} we take the one of minimum Euclidean norm, $\bw=\bA^{+}\mathbf{e}_0$.
+
+A stencil is admissible if the scaled system has full rank $r$, a condition number of at most $10^4$, and weights with $\normone{\bw}\le2$. Because $\sum_q w_q=1$, the last condition limits the factor by which errors in the neighbour values can grow through \cref{eq:stencil}. The speed $a$ is not known before $p$ is evaluated: while the map is built, it is taken from the coarse first pass described below and rounded to a multiple of $0.02$, so that the weights of a stencil can be computed once and reused, and in the forward pass it is recomputed from the value of $p$ itself.
 
 \subsection*{The backward map and the forward pass}
 \label{sec:m-map}
-\TODO{expansion order, forward evaluation, Picard re-solve}
+The map $\Mset(\zstar)$ is the set of unknown points whose values are needed for $\uhat(\zstar)$, together with their stencils. It is built backward from the query. Starting with the pending set $\{\zstar\}$, the pending point with the latest time level (ties broken by position) is assigned a stencil, and every point of that stencil which is neither known data nor already in the map becomes pending. Candidate neighbours lie in a window of $|\Delta i|\le R$ columns and $1\le\Delta n\le D$ levels below $p$; a candidate beyond a wall or below the initial level is moved onto it, where its value is known. Since every stencil points to strictly earlier levels, the construction ends after finitely many steps, when every branch has reached the initial or boundary data.
+
+The forward pass then evaluates the map from the bottom up. The points are visited in order of increasing time level, so that every neighbour of $p$ is known or has already been computed, and $\uhat_p$ is obtained from \cref{eq:stencil}. For a nonlinear equation, the weights of $p$ are then recomputed with the speed $a(\uhat_p)$ of the value just obtained and $\uhat_p$ is updated, a Picard iteration that we repeat \NUM{1} time; in this way no guessed value enters $\uhat(\zstar)$, which is computed from the initial and boundary data alone.
 
 \subsection*{Influence and the error identity}
 \label{sec:m-beta}
-\TODO{$\beta$ recursion, $e(\zstar)=\sum_p \beta_p\delta_p$, bound}
+The influence of each point on the query is computed while the map is built. We set $\beta_{\zstar}=1$ and, when a point $p$ receives its stencil, add $\beta_p w_q$ to the influence of each unknown neighbour $q$,
+\begin{equation}
+  \beta_q \leftarrow \beta_q + \beta_p\,w_q, \qquad q\in\Sset(p)\setminus\mathcal{K}.
+  \label{eq:beta}
+\end{equation}
+Every point that uses $q$ lies on a later level than $q$ and is therefore expanded before it, so $\beta_q$ is complete by the time $q$ itself receives a stencil. The influences are the solution of the transposed (adjoint) system of the map, and they give an exact decomposition of the error at the query.
+
+\begin{proposition}
+Let $\delta_p=u_p-\sum_{q\in\Sset(p)}w_q\,u_q$ be the local error of the stencil of $p$, evaluated with the exact solution. Then
+\begin{equation}
+  u(\zstar)-\uhat(\zstar)=\sum_{p\in\Mset}\beta_p\,\delta_p ,
+  \qquad\text{and hence}\qquad
+  \bigl|u(\zstar)-\uhat(\zstar)\bigr|\le\sum_{p\in\Mset}|\beta_p|\,|\delta_p| .
+  \label{eq:identity}
+\end{equation}
+\end{proposition}
+\begin{proof}
+Let $e_p=u_p-\uhat_p$, with $e_q=0$ for $q\in\mathcal{K}$. Subtracting \cref{eq:stencil} from the definition of $\delta_p$ gives $e_p=\delta_p+\sum_{q}w_q e_q$, a lower-triangular linear system in the levels. Substituting it recursively, starting from $e_{\zstar}$, every local error $\delta_p$ is collected with the sum, over all paths from $\zstar$ to $p$, of the products of the weights along the path, which is the quantity accumulated by \cref{eq:beta}.
+\end{proof}
+The identity holds for the weights actually used in the forward pass; after the Picard update, the influences are recomputed with these weights when the identity is evaluated. The influence is the discrete counterpart of the adjoint solution in goal-oriented error estimation~\cite{becker2001optimal,giles2002adjoint}, restricted to the points of the map.
 
 \subsection*{A-priori error score}
 \label{sec:m-score}
-\TODO{Taylor residual with guessed derivatives}
+The local error $\delta_p$ requires the exact solution, which is not available. We estimate it from the Taylor expansion of $u$ around $p$. Because $\sum_q w_q=1$, the value $u_p$ cancels and
+\begin{equation}
+  \delta_p\approx-\sum_{q\in\Sset(p)}w_q\,P_p(\Delta x_q,\Delta t_q),
+  \qquad
+  s_p=\Bigl|\sum_{q\in\Sset(p)}w_q\,P_p(\Delta x_q,\Delta t_q)\Bigr| ,
+  \label{eq:score}
+\end{equation}
+where $P_p(\Delta x,\Delta t)=\sum \frac{1}{i!\,j!}\,\partial_x^i\partial_t^j u(p)\,\Delta x^i\Delta t^j$ is the Taylor polynomial of $u$ around $p$ without its constant term, truncated at weighted degree $i+mj\le d$; a time step counts as $m$ spatial steps, consistent with the scaling $|\ell_m|\Delta t\sim\Delta x^m$. The time derivatives are replaced by spatial ones through the full, nonlinear equation~\cref{eq:pde}, so the score also measures the part of the local error that the frozen weights cannot cancel. We use $d=4$ for the second-order equations and $d=\NUM{8}$ for Kuramoto--Sivashinsky. For each admissible stencil the moments $\sum_q w_q\Delta x_q^i\Delta t_q^j$ are computed once, and the score of the stencil at any point is the inner product of these moments with the Taylor coefficients at that point. The derivatives $\partial_x^k u(p)$ are taken from the coarse first pass.
 
 \subsection*{Coarse first pass}
 \label{sec:m-pass1}
-\TODO{uniform backward lattice, local polynomial fit}
+The weights and the score at $p$ require an estimate of $u$ and its spatial derivatives before $p$ is computed. This estimate is obtained from a first, coarse backward map of the same query, built with a fixed stencil on a lattice that keeps every $K_x$-th column and every $K_t$-th level, counted from $\zstar$. Each lattice point uses the five lattice points one coarse level below it, at $-2,\dots,2$ coarse columns, with the same Taylor weights; points that fall beyond a wall or below the initial level are moved onto the known data. The lattice is evaluated from the bottom up with \NUM{2} Picard iterations. On each lattice level, a local quartic fitted by least squares through the seven nearest lattice values, together with the wall values that the level reaches, gives $u$ and $\partial_x u,\dots,\partial_x^4 u$ at every column, and these are interpolated linearly in time between lattice levels. The first pass uses no data other than the initial and boundary values, its values never enter $\uhat(\zstar)$, and its points are included in the cost of the method. We use $K_x=K_t=3$ for the second-order equations and $K_x=\NUM{3}$, $K_t=\NUM{6}$ for Kuramoto--Sivashinsky.
 
 \subsection*{Stencil menu}
 \label{sec:m-menu}
-\TODO{admissibility and stability rule}
+The agent chooses each stencil from a fixed menu of shapes, a shape being a set of $s$ offsets in the window. The menu is defined by a rule rather than learned: it contains every shape of $s$ cells in the window, with $R=\NUM{4}$ and $D=3$, that is admissible for every speed in the range of the solution and stable when used at every point of the grid, in the sense that its amplification factor for a Fourier mode of the frozen operator does not exceed \NUM{1.02} per time step. We use $s=5$ points for the second-order equations and $s=6$ for Kuramoto--Sivashinsky. At a given point, a shape is available if its cells land on distinct grid points and its weights are admissible with the local speed; the admissible shapes, their weights and their moments are cached by local situation and speed, so that they are computed once and shared by every query.
 
 \subsection*{Decision process and training}
 \label{sec:m-mdp}
-\TODO{state, action, reward, MaskablePPO, multi-query training}
+The construction of one map is an episode. At each step, the current point $p$ is the pending point that the expansion order selects next, and the action $a_k$ is the choice of an available shape from the menu, all other shapes being masked. The reward for the stencil of $p$ is
+\begin{equation}
+  r_k=-\frac{|\beta_p|\,s_p}{\EPS}-\lambda\,\frac{N^{\mathrm{new}}_p}{\Nref},
+  \label{eq:reward}
+\end{equation}
+where $N^{\mathrm{new}}_p$ is the number of points that the stencil adds to the map, $\EPS=10^{-3}$ is an accuracy unit, $\Nref$ is the number of unknown points in the backward cone of $\zstar$ of a three-point explicit scheme, and $\lambda$ sets the trade-off between accuracy and cost. Because $\beta_p$ is complete when $p$ is expanded, the first term is exactly the contribution of this decision to the estimated error bound $\sum_p|\beta_p|s_p$, and with no discounting ($\gamma=1$) the return of an episode is
+\begin{equation}
+  \sum_k r_k = -\frac{1}{\EPS}\sum_{p\in\Mset}|\beta_p|\,s_p-\lambda\,\frac{|\Mset|}{\Nref},
+  \label{eq:return}
+\end{equation}
+the a-priori counterpart of the bound in \cref{eq:identity} plus the cost of the map. If the map exceeds $\NUM{3}\,\Nref$ points, the episode ends and every pending point is charged the score of its worst available shape.
+
+The state at step $k$ contains, for each cell of the window, whether it is known data and whether it is already in the map; the logarithm of $|\beta_p|$; the position of $p$; the estimated $u$, $\partial_x u$ and $\partial_x^2 u$ at $p$, scaled by a length of $\NUM{0.1}$; the numbers of points in the map and pending, and the total influence of the pending points; and, for each shape of the menu, the number of new points it would add. The policy and value functions are multilayer perceptrons, trained with proximal policy optimization~\cite{schulman2017proximal} with invalid-action masking~\cite{huang2022closer} (\texttt{MaskablePPO} in \texttt{sb3-contrib}), using $\gamma=1$, a generalized advantage estimation parameter of $1$, rollouts of \NUM{1024} steps, a batch size of \NUM{1024}, a learning rate of $\NUM{3\times10^{-4}}$, no entropy bonus, \NUM{8} parallel environments and $\NUM{10^7}$ steps per run. Each episode draws its query from a small training set, and the checkpoint with the highest return on a training query is kept, so that the exact solution plays no role in training or model selection. At deployment, the trained policy builds the map of a new query from the first pass alone.
 
 \subsection*{Test problems}
 \label{sec:m-pdes}
-\TODO{Burgers, advection--diffusion, Kuramoto--Sivashinsky}
+\textit{Burgers' equation.} $u_t+u\,u_x=\alpha u_{xx}$ on $[0,1]$ with $\alpha=0.1$, $T=0.5$ and $u_0(x)=1+0.8\cos\bigl(2\pi(x-0.5)/1.5\bigr)$, so that $u$ stays positive and information travels to the right. The exact solution, used for the wall data and for evaluation, follows from the Hopf--Cole transformation. The grid has $\NUM{50}$ points in $x$ and a time step twice the stability limit of the explicit three-point schemes.
+
+\textit{Advection--diffusion.} $u_t+a(x)\,u_x=\alpha u_{xx}$ with $a(x)=C(x-x_0)$, $C=-3$, $x_0=0.5$ and $\alpha=0.01$, $T=0.5$, $u_0(x)=1+0.8\cos\bigl(2\pi(x-0.3)/1.5\bigr)$. The characteristics converge on $x_0$, so the domain of dependence of a query narrows backward in time. The exact solution is the expectation of $u_0$ over a Gaussian centred at the foot of the characteristic, available in closed form. \TODO{grid}
+
+\textit{Kuramoto--Sivashinsky.} $u_t+u\,u_x+u_{xx}+u_{xxxx}=0$ on $[0,22]$, rescaled to $[0,1]$, with $u_0(x)=\cos(2\pi x)\bigl(1+\sin(2\pi x)\bigr)$ and $T=10$, less than half a Lyapunov time. The reference solution is computed with a Fourier pseudo-spectral method and fourth-order exponential time differencing~\cite{cox2002exponential,kassam2005fourth} with $256$ modes and $\Delta t=0.005$. The problem is periodic, but the method treats the outer two columns on each side as known data, as required for a fourth-order equation. \TODO{grid; final status of KS}
 
 \subsection*{Baselines and metrics}
 \label{sec:m-baselines}
-\TODO{FD-3, LW, DWR, ETDRK4; equal-cost comparison}
+All methods are compared on the same spatial grid, each at its own largest stable or most accurate time step, and the grid is refined for all methods together. Cost is measured by the number of grid values a method computes to obtain $u(\zstar)$: for explicit schemes, the points of the backward cone of $\zstar$; for implicit schemes, which couple every column, all points of the levels they compute; and for our method, the points of the map plus those of the first pass. Accuracy is the absolute error at $\zstar$ against the exact or reference solution, which is used only for this evaluation. \TODO{baseline list: FD-3, Lax--Wendroff, Crank--Nicolson, DWR (explicit and CN), ETDRK4; held-out queries}
 
 %% ================================================================
 %%  END MATTER
