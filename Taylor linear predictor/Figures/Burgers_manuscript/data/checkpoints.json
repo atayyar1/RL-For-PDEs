@@ -1,0 +1,42 @@
+{
+  "notebook": "15. Backward Burgers Standalone state reduced.ipynb",
+  "training_menu_queries": [
+    [
+      25,
+      30
+    ],
+    [
+      15,
+      25
+    ],
+    [
+      35,
+      25
+    ],
+    [
+      25,
+      20
+    ]
+  ],
+  "example_query": [
+    25,
+    50
+  ],
+  "checkpoints": {
+    "1": {
+      "file": "burgers_multi_obs54_seed1_best.zip",
+      "steps": 9900000,
+      "sha256": "4a6fae13d5b89d5e045d9881e817d8aa2be1ad61f36b64a7f7f8b02c2eb1bfeb"
+    },
+    "3": {
+      "file": "burgers_multi_obs54_seed3_best.zip",
+      "steps": 9300000,
+      "sha256": "0f3e3bc5c81a1fa1ea4cac40bc56c1e8b4e0187000904b7731d176e8ff48eae5"
+    },
+    "5": {
+      "file": "burgers_multi_obs54_seed5_best.zip",
+      "steps": 9900000,
+      "sha256": "7dfc6dd5c0ee2e733b320af888ceff56369e1b6862d966d643bb650efbf1b23d"
+    }
+  }
+}
