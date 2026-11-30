@@ -1,0 +1,213 @@
+\documentclass[11pt]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs}
+\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
+\newcommand{\dx}{\partial_x}\newcommand{\dt}{\partial_t}
+\title{Taylor derivation of the KS backward-map weights\\(notebook 15.3, \texttt{series\_coeffs} / \texttt{solve\_weights\_many})}
+\date{25 November 2026}
+\begin{document}\maketitle
+
+All non-trivial algebra below (the derivatives of $u_t$, $u_{tt}$, $L^2u$, the coefficients $c_n$ and the remainders $D_{ij}$) was checked symbolically with \texttt{sympy}.
+
+\section{Problem and map}
+On $x\in[0,1]$ (periodic), with $L_{KS}=22$,
+\begin{equation}
+u_t + C_1\,u\,u_x + C_2\,u_{xx} + C_4\,u_{xxxx} = 0,\qquad C_1=\tfrac1{L_{KS}},\; C_2=\tfrac1{L_{KS}^2},\; C_4=\tfrac1{L_{KS}^4}.
+\label{eq:ks}
+\end{equation}
+Equivalently $u_t = N[u] := -C_1uu_x - C_2u_{xx} - C_4u_{xxxx}$.
+
+The backward map writes the value at a target point $p=(x_p,t_p)$ as a weighted sum of $n=6$ already-known neighbours $q$ at offsets
+\[
+\xi_q = x_q-x_p,\qquad \tau_q = t_q-t_p<0,
+\]
+taken from a window $|\xi_q|\le R_X\Delta x$, $1\le -\tau_q/\Delta t\le K_T$ ($R_X=4$, $K_T=3$):
+\begin{equation}
+u_p \approx \sum_q w_q\,u_q,\qquad
+E := \sum_q w_q\,u_q - u_p \quad\text{(local error of one stencil).}
+\end{equation}
+Below, $u, u_x, u_{xx},\dots$ without argument always mean values \emph{at $p$}, and $u^{(n)}:=\dx^n u\,|_p$.
+
+\section{Step 1: plain 2D Taylor expansion (no PDE yet)}
+Each neighbour, expanded around $p$:
+\begin{equation}
+u_q=\sum_{i\ge0}\sum_{j\ge0}\frac{\xi_q^{\,i}\,\tau_q^{\,j}}{i!\,j!}\;\dx^i\dt^j u .
+\end{equation}
+Multiplying by $w_q$ and summing, with the moments $M_{ij}:=\sum_q w_q\,\xi_q^{\,i}\tau_q^{\,j}$:
+\begin{equation}
+E = (M_{00}-1)\,u + \sum_{(i,j)\neq(0,0)} \frac{M_{ij}}{i!\,j!}\;\dx^i\dt^j u .
+\label{eq:E2d}
+\end{equation}
+Without the PDE every mixed derivative $\dx^i\dt^j u$ is an independent unknown, so cancelling them would need one row per $(i,j)$. The PDE is used to remove all $\dt$'s, so that only $\dx^n u$ remain.
+
+\section{Step 2: removing $\partial_t$ with the PDE --- exact version}
+Differentiating $u_t=N[u]$ in $x$ (Leibniz rule on $uu_x$):
+\begin{align}
+u_t        &= -C_1\,u u_x - C_2 u_{xx} - C_4 u^{(4)}\\
+\dx u_t    &= -C_1\,(u u_{xx} + u_x^2) - C_2 u^{(3)} - C_4 u^{(5)}\\
+\dx^2 u_t  &= -C_1\,(u u^{(3)} + 3u_xu_{xx}) - C_2 u^{(4)} - C_4 u^{(6)}\\
+\dx^3 u_t  &= -C_1\,(u u^{(4)} + 4u_xu^{(3)} + 3u_{xx}^2) - C_2 u^{(5)} - C_4 u^{(7)}\\
+\dx^m u_t  &= -C_1\sum_{k=0}^{m}\binom{m}{k}u^{(k)}u^{(m-k+1)} - C_2u^{(m+2)} - C_4u^{(m+4)} .
+\end{align}
+Differentiating $u_t$ in $t$ and substituting the lines above:
+\begin{align}
+u_{tt} &= -C_1(u_t u_x + u\,u_{xt}) - C_2 u_{xxt} - C_4 u_{xxxxt}\nonumber\\
+&= C_1^2u^2u_{xx} + 2C_1^2u\,u_x^2 + 2C_1C_2\,u\,u^{(3)} + 4C_1C_2\,u_xu_{xx}
+ + 2C_1C_4\,u\,u^{(5)} + 6C_1C_4\,u_xu^{(4)} + 10C_1C_4\,u_{xx}u^{(3)}\nonumber\\
+&\quad + C_2^2u^{(4)} + 2C_2C_4\,u^{(6)} + C_4^2u^{(8)} .
+\label{eq:utt}
+\end{align}
+These contain \emph{products} of derivatives ($u_x^2$, $u_xu_{xx}$, \dots). They come from differentiating the coefficient $u$ inside $C_1uu_x$.
+
+\section{Step 3: what the code does instead --- freezing (lumping) $C_1u$}
+The code replaces the nonlinear term by linear advection with a \emph{constant} speed evaluated at $p$:
+\begin{equation}
+C_1\,u\,u_x \;\longrightarrow\; a\,u_x,\qquad a := C_1\,u_p\quad(\texttt{a\_loc = C1 * u\_p}),
+\end{equation}
+so the PDE becomes linear with constant coefficients:
+\begin{equation}
+u_t \approx L u,\qquad L := -a\,\dx - C_2\dx^2 - C_4\dx^4 .
+\label{eq:L}
+\end{equation}
+So yes: $C_1u$ is lumped into one number $a$. When $\dx$ or $\dt$ hits $a\,u_x$, $a$ is treated as a constant and is \emph{not} differentiated. Therefore
+\begin{align}
+\dx^m u_t &\approx \dx^m L u = -a\,u^{(m+1)} - C_2u^{(m+2)} - C_4u^{(m+4)},\\
+\dt^j u   &\approx L^j u,\qquad \dx^i\dt^j u \approx \dx^i L^j u ,\\
+L^2u &= a^2u_{xx} + 2aC_2\,u^{(3)} + 2aC_4\,u^{(5)} + C_2^2u^{(4)} + 2C_2C_4\,u^{(6)} + C_4^2u^{(8)} .
+\end{align}
+Compare with \eqref{eq:utt} at $a=C_1u$: every term of $L^2u$ is in $u_{tt}$, but the product terms are missing. The difference between the exact and the frozen value is
+\begin{equation}
+D_{ij} := \dx^i\dt^j u - \dx^i L^j u\Big|_{a=C_1u_p}.
+\end{equation}
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+$(i,j)$ & $D_{ij}$ (exact $-$ frozen)\\
+\midrule
+$(i,0)$, all $i$ & $0$ \quad(no time derivative, nothing frozen)\\
+$(0,1)$ & $0$ \quad($a=C_1u_p$ is exact \emph{at} $p$)\\
+$(1,1)$ & $-C_1\,u_x^2$\\
+$(2,1)$ & $-3C_1\,u_xu_{xx}$\\
+$(3,1)$ & $-C_1\,(4u_xu^{(3)} + 3u_{xx}^2)$\\
+$(0,2)$ & $2C_1\big(C_1u\,u_x^2 + 2C_2u_xu_{xx} + 3C_4u_xu^{(4)} + 5C_4u_{xx}u^{(3)}\big)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+All of them carry at least one factor $C_1$ and a product of derivatives. They come from the $u$ that was frozen.
+
+\section{Step 4: the frozen expansion collapses to one series in $\partial_x$}
+With $L$ constant-coefficient, $\dx$ and $L$ commute, and the frozen Taylor series is an exponential:
+\begin{equation}
+u_q \approx \sum_{i,j}\frac{\xi^i\tau^j}{i!\,j!}\dx^iL^j u = e^{\xi\dx}\,e^{\tau L}\,u .
+\end{equation}
+Replace $\dx$ by a formal variable $z$ (so $\dx^n u\leftrightarrow z^n$):
+\begin{equation}
+e^{\xi z}\,e^{\tau(-az - C_2z^2 - C_4z^4)} = \exp\!\big(P(z)\big),\qquad
+P(z) = \eta\,z + b\,z^2 + d\,z^4,
+\end{equation}
+\begin{equation}
+\eta := \xi - a\tau,\qquad b := -C_2\,\tau,\qquad d := -C_4\,\tau .
+\end{equation}
+($\eta$ is the offset measured from the frozen characteristic. In the code \texttt{P[...,1] = DX - a\_loc*DT}, \texttt{P[...,2] += -C2*DT}, \texttt{P[...,4] += -C4*DT}.) Hence
+\begin{equation}
+u_q \approx \sum_{n\ge0} c_n(\xi_q,\tau_q)\,u^{(n)},\qquad \exp(P(z)) = \sum_{n\ge0}c_n z^n .
+\end{equation}
+
+\subsection*{Computing $c_n$ term by term}
+$\exp(P)=\sum_k P^k/k!$. The coefficient of $z^n$ collects all ways to write $n$ as a sum of the exponents $1$ ($\eta$), $2$ ($b$), $4$ ($d$):
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+$n$ & contributions ($k$ = number of factors) & $c_n$\\
+\midrule
+0 & $k=0$: $1$ & $1$\\
+1 & $k=1$: $\eta$ & $\eta$\\
+2 & $k=1$: $b$;\; $k=2$: $\eta^2/2$ & $\tfrac{\eta^2}{2}+b$\\
+3 & $k=2$: $2\eta b/2$;\; $k=3$: $\eta^3/6$ & $\tfrac{\eta^3}{6}+\eta b$\\
+4 & $k=1$: $d$;\; $k=2$: $b^2/2$;\; $k=3$: $3\eta^2b/6$;\; $k=4$: $\eta^4/24$ & $\tfrac{\eta^4}{24}+\tfrac{\eta^2b}{2}+\tfrac{b^2}{2}+d$\\
+5 & $k=2$: $2\eta d/2$;\; $k=3$: $3\eta b^2/6$;\; $k=4$: $4\eta^3b/24$;\; $k=5$: $\eta^5/120$ & $\tfrac{\eta^5}{120}+\tfrac{\eta^3b}{6}+\tfrac{\eta b^2}{2}+\eta d$\\
+6 & \dots & $\tfrac{\eta^6}{720}+\tfrac{\eta^4b}{24}+\tfrac{\eta^2b^2}{4}+\tfrac{b^3}{6}+\tfrac{\eta^2d}{2}+bd$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{Link back to the 2D moments (example $n=2$)}
+Expanding $\eta=\xi-a\tau$, $b=-C_2\tau$:
+\[
+c_2 = \tfrac{\xi^2}{2} \;-\; a\,\xi\tau \;+\; \tfrac{a^2\tau^2}{2} \;-\; C_2\tau .
+\]
+Each piece is one 2D Taylor term of \eqref{eq:E2d} after the frozen substitution:
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+2D term & frozen substitution & part of $u_{xx}$ coefficient\\
+\midrule
+$\tfrac{\xi^2}{2}u_{xx}$ & --- & $\tfrac{\xi^2}{2}$\\
+$\xi\tau\,u_{xt}$ & $u_{xt}\to -a u_{xx}-C_2u^{(3)}-C_4u^{(5)}$ & $-a\xi\tau$\\
+$\tfrac{\tau^2}{2}u_{tt}$ & $u_{tt}\to L^2u = a^2u_{xx}+\dots$ & $\tfrac{a^2\tau^2}{2}$\\
+$\tau\,u_t$ & $u_t\to -au_x - C_2u_{xx}-C_4u^{(4)}$ & $-C_2\tau$\\
+\bottomrule
+\end{tabular}
+\end{center}
+So $c_n$ = sum of all frozen 2D Taylor terms that land on $u^{(n)}$. The time direction has disappeared; it lives inside $\eta, b, d$.
+
+\section{Step 5: the rows --- what is cancelled}
+Exact split of each neighbour:
+\begin{equation}
+u_q = \sum_{n\ge0}c_n(q)\,u^{(n)} + R_q,\qquad
+R_q := \sum_{i,j}\frac{\xi_q^{\,i}\tau_q^{\,j}}{i!\,j!}D_{ij}.
+\end{equation}
+Then
+\begin{equation}
+E = \Big(\sum_q w_q c_0 - 1\Big)u + \sum_{n\ge1}\Big(\sum_q w_q c_n(q)\Big)u^{(n)} + \sum_q w_q R_q .
+\end{equation}
+The code imposes $N_{\text{ROWS}}=5$ rows:
+\begin{equation}
+\sum_q w_q\,c_n(q) = \delta_{n0},\qquad n=0,1,2,3,4,
+\label{eq:rows}
+\end{equation}
+which cancel the coefficients of $u,\,u_x,\,u_{xx},\,u^{(3)},\,u^{(4)}$:
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+row & equation & meaning\\
+\midrule
+$n=0$ & $\sum w = 1$ & consistency (constants reproduced)\\
+$n=1$ & $\sum w\,\eta = 0$ & weights centred on the frozen characteristic foot\\
+$n=2$ & $\sum w(\tfrac{\eta^2}{2} - C_2\tau) = 0$ & second moment balances the $C_2$ (anti-diffusion) term\\
+$n=3$ & $\sum w(\tfrac{\eta^3}{6} - C_2\tau\eta) = 0$ & \\
+$n=4$ & $\sum w(\tfrac{\eta^4}{24}-\tfrac{C_2\tau\eta^2}{2}+\tfrac{C_2^2\tau^2}{2} - C_4\tau) = 0$ & fourth moment balances the $C_4$ term\\
+\bottomrule
+\end{tabular}
+\end{center}
+5 equations, 6 unknowns: the code takes the minimum-norm solution (after scaling row $n$ by $h^{-n}$, $h=\max(|\xi|, (C_2|\tau|)^{1/2}, (C_4|\tau|)^{1/4})$) and accepts the stencil only if $\mathrm{cond}\le10^4$ and $\|w\|_1\le 2$.
+
+Note that $n=4$ is the \emph{minimum} for consistency with \eqref{eq:ks}: with only 4 rows the $C_4u^{(4)}$ term would not be matched at all.
+
+\section{Step 6: what is kept --- the local error}
+With \eqref{eq:rows} satisfied,
+\begin{equation}
+\boxed{\;E = \underbrace{\sum_{n\ge5}\Big(\sum_q w_q c_n(q)\Big)u^{(n)}}_{\text{(A) truncation of the frozen series}}
+\;+\; \underbrace{\sum_q w_q R_q}_{\text{(B) frozen nonlinearity}}\;}
+\end{equation}
+\begin{align}
+\text{(A)}\quad &= \Big(\sum_q w_q\big[\tfrac{\eta^5}{120}+\tfrac{\eta^3b}{6}+\tfrac{\eta b^2}{2}+\eta d\big]\Big)u^{(5)} + \Big(\sum_q w_q c_6\Big)u^{(6)}+\dots\\
+\text{(B)}\quad &= -C_1u_x^2\,M_{11} \;-\; \tfrac32C_1u_xu_{xx}\,M_{21} \;-\; \tfrac{C_1}{6}(4u_xu^{(3)}+3u_{xx}^2)\,M_{31}\nonumber\\
+&\quad + C_1\big(C_1u\,u_x^2 + 2C_2u_xu_{xx} + 3C_4u_xu^{(4)} + 5C_4u_{xx}u^{(3)}\big)M_{02} + \dots
+\end{align}
+(using $D_{ij}/(i!\,j!)$ from the table in Step 3; $M_{ij}=\sum_q w_q\xi_q^i\tau_q^j$).
+
+The rows \eqref{eq:rows} do not involve $M_{11},M_{21},M_{02},\dots$ separately, so (B) is never cancelled: the weights do not know about $u_x^2$, $u_xu_{xx}$, \dots
+
+\section{Step 7: order}
+Take $\xi=O(\Delta x)$, $\tau=O(\Delta t)$ and $h$ as above. Global error $\approx$ (local error)$\,\times\,$(number of steps $\sim T/\Delta t$).
+\begin{itemize}
+\item (A): local $O(h^5)$ $\Rightarrow$ global $O(h^5/\Delta t)$. For a general (asymmetric) 6-point stencil $\sum w c_5\neq0$. For a stencil symmetric in $\xi$, the odd moments vanish except through the shift $a\tau$ in $\eta$, so the $u^{(5)}$ term is smaller and $u^{(6)}$ leads.
+\item (B): $M_{11}=O(\Delta x\,\Delta t)$ $\Rightarrow$ global $O(\Delta x)$; \; $M_{02}=O(\Delta t^2)$ $\Rightarrow$ global $O(\Delta t)$.
+\end{itemize}
+So the scheme is formally \textbf{first order}: $O(\Delta t)$ from freezing $C_1u$, plus $O(\Delta x)$ from the $\xi\tau$ term (and from (A) for asymmetric stencils).
+
+\section{Step 8: what would remove (B)}
+(B) is cancelled only if the rows see it. For example, add rows that zero $M_{11}$ and $M_{02}$ (or put $D_{11}$, $D_{02}$, which are computable from $u_x,u_{xx},\dots$ of the guess, into the right-hand side). This needs more than 5 rows, i.e.\ more than 6 neighbours, or a fixed stencil with more points.
+
+\end{document}
