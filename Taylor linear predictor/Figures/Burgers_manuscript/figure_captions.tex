@@ -1,0 +1,133 @@
+% Upload the figure PDFs and this file to the same Overleaf directory,
+% or set \graphicspath in the main manuscript. Requires graphicx.
+\begin{figure}[tb]
+  \centering
+  \includegraphics[width=\linewidth]{00_cost_accuracy.pdf}
+  \caption{Absolute query error versus total point evaluations at the three
+  Burgers queries with grid indices $(12,25)$, $(25,50)$, and $(38,75)$.
+  Colours and marker shapes identify the three independent training seeds.
+  The four explicit baselines use second-order spatial differences.
+  Each is evaluated on seven spatial
+  grids with 13 to 148 nodes. Lines connect the measured values in order
+  of refinement, and rings mark the 50-node grid used by the learned
+  policies. Each policy marker represents one independent training seed.
+  Its point count includes the coarse pass and the learned map.}
+  \label{fig:burgers-cost}
+\end{figure}
+
+\begin{figure}[tb]
+  \centering
+  \includegraphics[width=\linewidth]{01_error_vs_points.pdf}
+  \caption{Point count and absolute error at nine Burgers test queries
+  on the 50-node spatial grid. Query time increases down each column,
+  and query position increases across each row. Each panel compares the
+  same three learned policies and four explicit schemes with second-order spatial differences at a common
+  physical location and time. All panels use the same logarithmic axes.}
+  \label{fig:burgers-nine}
+\end{figure}
+
+\begin{figure}[tb]
+  \centering
+  \includegraphics[width=\linewidth]{02_paired_comparisons.pdf}
+  \caption{Query-wise ratios of (a) total point count and (b) absolute
+  error for each learned policy relative to each explicit baseline with second-order spatial differences on the
+  50-node grid. Small points give the individual test queries and larger
+  symbols give the geometric mean over nine queries for each seed.
+  Values to the left of unity indicate fewer evaluations in (a) and
+  smaller error in (b).}
+  \label{fig:burgers-paired}
+\end{figure}
+
+\begin{figure}[tb]
+  \centering
+  \includegraphics[width=\linewidth]{03_space_time_maps.pdf}
+  \caption{Space--time stencil maps for the central Burgers test query
+  (star). The fixed rule uses the five nearest spatial offsets on the
+  preceding level, while the seed~1 policy selects a stencil at each
+  decision. Edges connect each evaluation to the values it uses. A common
+  colour scale shows the computed solution in the interior and prescribed
+  data at the initial time and walls. The displayed counts refer to the
+  map alone. The separate coarse pass is included in the performance
+  comparisons.}
+  \label{fig:burgers-maps}
+\end{figure}
+
+\begin{figure}[tb]
+  \centering
+  \includegraphics[width=\linewidth]{03_space_time_maps_seed3.pdf}
+  \caption{Space--time stencil maps for the central Burgers test query
+  (star). The fixed rule uses the five nearest spatial offsets on the
+  preceding level, while the seed~3 policy selects a stencil at each
+  decision. Edges connect each evaluation to the values it uses. A common
+  colour scale shows the computed solution in the interior and prescribed
+  data at the initial time and walls. The displayed counts refer to the
+  map alone. The separate coarse pass is included in the performance
+  comparisons.}
+  \label{seed3-fig:burgers-maps}
+\end{figure}
+
+\begin{figure}[tb]
+  \centering
+  \includegraphics[width=\linewidth]{03_space_time_maps_seed5.pdf}
+  \caption{Space--time stencil maps for the central Burgers test query
+  (star). The fixed rule uses the five nearest spatial offsets on the
+  preceding level, while the seed~5 policy selects a stencil at each
+  decision. Edges connect each evaluation to the values it uses. A common
+  colour scale shows the computed solution in the interior and prescribed
+  data at the initial time and walls. The displayed counts refer to the
+  map alone. The separate coarse pass is included in the performance
+  comparisons.}
+  \label{seed5-fig:burgers-maps}
+\end{figure}
+
+\begin{figure}[tb]
+  \centering
+  \includegraphics[width=\linewidth]{04_stencil_choices.pdf}
+  \caption{Locations and geometries of the four most frequently selected
+  stencils for the seed~1 policy at the central Burgers query. Matching
+  colours identify a shape and the points where it is selected. In each
+  stencil diagram the star denotes the current point, and offsets are
+  measured in spatial cells and time levels. Percentages refer to
+  explicit policy decisions. Grey crosses mark expansions performed
+  automatically by the environment.}
+  \label{fig:burgers-stencils}
+\end{figure}
+
+\begin{figure}[tb]
+  \centering
+  \includegraphics[width=\linewidth]{04_stencil_choices_seed3.pdf}
+  \caption{Locations and geometries of the four most frequently selected
+  stencils for the seed~3 policy at the central Burgers query. Matching
+  colours identify a shape and the points where it is selected. In each
+  stencil diagram the star denotes the current point, and offsets are
+  measured in spatial cells and time levels. Percentages refer to
+  explicit policy decisions. Grey crosses mark expansions performed
+  automatically by the environment.}
+  \label{seed3-fig:burgers-stencils}
+\end{figure}
+
+\begin{figure}[tb]
+  \centering
+  \includegraphics[width=\linewidth]{04_stencil_choices_seed5.pdf}
+  \caption{Locations and geometries of the four most frequently selected
+  stencils for the seed~5 policy at the central Burgers query. Matching
+  colours identify a shape and the points where it is selected. In each
+  stencil diagram the star denotes the current point, and offsets are
+  measured in spatial cells and time levels. Percentages refer to
+  explicit policy decisions. Grey crosses mark expansions performed
+  automatically by the environment.}
+  \label{seed5-fig:burgers-stencils}
+\end{figure}
+
+\begin{figure}[tb]
+  \centering
+  \includegraphics[width=\linewidth]{05_characteristic_and_spread.pdf}
+  \caption{Centre and spatial spread of the discrete influence on the
+  central Burgers query. At each time level, positions of computed points
+  are weighted by $|\beta_p|$ and normalized by their total weight on
+  that level. Curves compare three learned policies with the fixed
+  five-point map. The dashed curve traces $\mathrm{d}x/\mathrm{d}t=u(x,t)$
+  backward from the query using the reference solution. Influence is
+  propagated with the weights from the final forward evaluation.}
+  \label{fig:burgers-influence}
+\end{figure}
