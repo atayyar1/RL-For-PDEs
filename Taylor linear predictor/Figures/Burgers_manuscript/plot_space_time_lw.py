@@ -46,6 +46,12 @@ def lw_map():
     return dict(nodes=np.array(nodes), edges=np.array(edges), u=np.array([field[j][i] for i,j in nodes]), n_computed=computed), tau, float(env["u_true"](Z[0]*DX, tstar)[0])
 
 
+def sci(v):
+    """2.70e-03 -> 2.7 \u00d7 10\u207b\u00b3 in mathtext."""
+    e = int(np.floor(np.log10(v)))
+    return rf"{v / 10**e:.1f}\times10^{{{e}}}"
+
+
 def main():
     lw, tau, reference = lw_map()
     fixed = np.load(DATA / "fixed_map.npz")
@@ -53,20 +59,21 @@ def main():
     datasets = [lw, fixed, *learned.values()]
     norm = Normalize(min(m["u"].min() for m in datasets), max(m["u"].max() for m in datasets))
     for seed in SEEDS:
-        fig, axes = plt.subplots(1, 3, figsize=(10.4, 3.2), sharex=True, sharey=True, layout="constrained")
-        panels = [(lw, tau, "Lax--Wendroff".replace("--", "\u2013")), (fixed, DT, "Fixed five-point stencil"),
-                  (learned[seed], DT, f"Learned stencils \u2013 seed {seed}")]
+        fig, axes = plt.subplots(1, 3, figsize=(10.4, 3.45), sharex=True, sharey=True, layout="constrained")
+        panels = [(lw, tau, "Lax\u2013Wendroff (largest stable $\\Delta t$)"),
+                  (fixed, DT, "Backward map, fixed stencil"),
+                  (learned[seed], DT, f"Backward map, learned (seed {seed})")]
         for ax, letter, (m, dt, title) in zip(axes, "abc", panels):
             xy = m["nodes"] * [DX, dt]
             ax.add_collection(LineCollection(xy[m["edges"]], colors="#607782", linewidths=.28, alpha=.24))
             sc = ax.scatter(*xy.T, c=m["u"], s=3.3, cmap="plasma", norm=norm, linewidths=0)
-            ax.scatter(Z[0]*DX, Z[1]*DT, s=69, marker="*", color="white", edgecolor=INK, lw=.9, zorder=5)
-            ax.set(xlim=(-.018,1.018), ylim=(-.005,Z[1]*DT*1.07), xlabel="$x$")
-            panel(ax, letter, title)
+            ax.scatter(Z[0]*DX, Z[1]*DT, s=80, marker="*", color="white", edgecolor=INK, lw=.9, zorder=5)
+            ax.set(xlim=(-.018, 1.018), ylim=(-.005, Z[1]*DT*1.04), xlabel="$x$")
+            ax.set_title(f"{letter}   {title}", loc="left", pad=17, fontweight="semibold")
             root = np.all(m["nodes"] == (Z[0], round(Z[1]*DT/dt)), axis=1)
             error = abs(m["u"][root].item() - reference)
-            ax.text(.02,.97, f'{int(m["n_computed"]):,} map points\n' + rf'$\Delta t={dt:.5f}$' + f'\nAbsolute error {error:.2e}',
-                    transform=ax.transAxes, va="top", fontsize=7)
+            ax.text(0, 1.015, rf'{int(m["n_computed"]):,} points$\;\cdot\;\Delta t = {dt / tau:.2f}\,\Delta t_{{\mathrm{{LW}}}}'
+                    rf'\;\cdot\;$error ${sci(error)}$', transform=ax.transAxes, va="bottom", fontsize=7, color="#4A5A66")
         axes[0].set_ylabel("$t$")
         fig.colorbar(sc, ax=axes, label=r"Solution value $u$", shrink=.84, pad=.025, aspect=26)
         save(fig, f"07_space_time_maps_lw_seed{seed}")
