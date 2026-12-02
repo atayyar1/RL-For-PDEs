@@ -55,20 +55,30 @@ def lw_kernel():
     return kernel, tau
 
 
-def main():
-    nodes = np.arange(NX) * DX
+NODES = np.arange(NX) * DX
+distance = lambda k: np.abs(k - exact(NODES) * DX).sum()
+
+
+def learned_panel(ax, focus=None):
+    """Exact Green's function and the three learned maps' influence on the t = 0 nodes (other seeds faded if focus)."""
     y = np.linspace(0, 1, 801)
-    target = exact(nodes) * DX
-    lw, tau = lw_kernel()
-    distance = lambda k: np.abs(k - target).sum()
-    fig, axes = plt.subplots(1, 2, figsize=(7.4, 3.0), sharey=True, layout="constrained")
-    for ax in axes:
-        ax.plot(y, exact(y), color=INK, lw=1.3, label="Exact Green's function", zorder=1)
-        grid(ax)
+    ax.plot(y, exact(y), color=INK, lw=1.3, label="Exact Green's function", zorder=1)
     for seed, color, marker in zip(SEEDS, SEED_COLORS, MARKERS):
         k = map_kernel(f"seed{seed}")
-        axes[0].plot(nodes, k / DX, color=color, marker=marker, ms=3.6, lw=.8,
-                     label=f"Learned, seed {seed}: {POINTS[f'seed{seed}']} points, L1 {distance(k):.2f}")
+        faded = focus is not None and seed != focus
+        ax.plot(NODES, k / DX, color=color, marker=marker, ms=3 if faded else 3.6, lw=.8, alpha=.3 if faded else 1,
+                zorder=3 if seed == focus else 2,
+                label=f"Learned, seed {seed}: {POINTS[f'seed{seed}']} points, L1 {distance(k):.2f}")
+
+
+def main():
+    nodes, y = NODES, np.linspace(0, 1, 801)
+    lw, tau = lw_kernel()
+    fig, axes = plt.subplots(1, 2, figsize=(7.4, 3.0), sharey=True, layout="constrained")
+    learned_panel(axes[0])
+    axes[1].plot(y, exact(y), color=INK, lw=1.3, label="Exact Green's function", zorder=1)
+    for ax in axes:
+        grid(ax)
     rule = map_kernel("rule")
     axes[1].plot(nodes, rule / DX, color="#757D82", marker="D", ms=3.2, lw=.8, ls=":",
                  label=f"Lowest-score rule: {POINTS['rule']} points, L1 {distance(rule):.2f}")

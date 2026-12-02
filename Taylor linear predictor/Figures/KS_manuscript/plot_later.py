@@ -41,7 +41,7 @@ def later(seeds):
             ax.set(xlim=(-.018, 1.018), ylim=(-.005, z[1] * DT * 1.04))
             n, n1, err = info[tag][key][:3]
             pts = f"{n:,} + {n1} pass-1" if n1 else f"{n:,}"
-            extra = f" (converged ${sci(info[tag]['RK4'][3])}$)" if key == "RK4" else ""
+            extra = f"\nconverged error ${sci(info[tag]['RK4'][3])}$" if key == "RK4" else ""
             ax.set_title(f"{titles.get(key, 'Learned, seed ' + key[4:])}\n$z^*$ = {z}, {pts} pts, error ${sci(err)}${extra}",
                          fontsize=7.5, loc="left")
             if r == len(rows) - 1:

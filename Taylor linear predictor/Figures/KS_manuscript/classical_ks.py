@@ -1,11 +1,12 @@
 """Explicit KS schemes on the agent's grid (n_x = 50): FD2 in space (u_x, u_xx central 3-point, u_xxxx 5-point),
 RK4 or forward Euler (FTCS) in time. The 2 outer columns on each side are known data (reference, spline in t), as for
-the backward map. Points = the computed points in z*'s dependence cone (RK4: +-8 columns per step, 4 stages of +-2;
-FTCS: +-2 per step), as the LW cone of the Burgers/advection sets."""
+the backward map. Points = the computed points in z*'s dependence cone counted per stage (each stage reaches +-2
+columns; RK4 has 4 stages per step, FTCS 1), the stage-cone convention of the Burgers/advection sets."""
 import numpy as np
 from scipy.interpolate import CubicSpline
 
-REACH = {"RK4 + FD2": 8, "FTCS (Euler + FD2)": 2}
+STAGES, WIDTH = {"RK4 + FD2": 4, "FTCS (Euler + FD2)": 1}, 2
+REACH = {k: WIDTH * n for k, n in STAGES.items()}    # columns per step (for drawing the cone)
 
 
 def wall_data(env):
@@ -54,22 +55,32 @@ def solve(env, scheme, steps, t_end, walls=None):
     return np.array(field)
 
 
+def stage_points(env, scheme, ix, steps):
+    """Computed points of the stage cone of column ix: every stage level, +-WIDTH per stage, walls and t = 0 known."""
+    nx, cur, count = env["nx"], {ix}, 0
+    for _ in range(STAGES[scheme] * steps):
+        cur = {i for i in cur if 2 <= i <= nx - 3}
+        count += len(cur)
+        cur = {k for i in cur for k in range(max(0, i - WIDTH), min(nx - 1, i + WIDTH) + 1)}
+    return count
+
+
 def cone(env, scheme, z, steps):
-    """Dependence cone of z on a `steps`-step solve: nodes (ix, level), edges (user, used), computed points."""
+    """Dependence cone of z on a `steps`-step solve, drawn per step: nodes (ix, level), edges (user, used), and the
+    computed points counted per stage (stage_points)."""
     nx, r = env["nx"], REACH[scheme]
     root = (z[0], steps)
-    nodes, ids, edges, computed = [root], {root: 0}, [], 0
+    nodes, ids, edges = [root], {root: 0}, []
     for i, j in nodes:
         if j == 0 or i < 2 or i > nx - 3:                        # IC or known wall columns
             continue
-        computed += 1
         for k in range(max(0, i - r), min(nx - 1, i + r) + 1):
             parent = (k, j - 1)
             if parent not in ids:
                 ids[parent] = len(nodes)
                 nodes.append(parent)
             edges.append((ids[i, j], ids[parent]))
-    return nodes, edges, computed
+    return nodes, edges, stage_points(env, scheme, z[0], steps)
 
 
 def largest_stable_steps(env, scheme, t_end, walls):

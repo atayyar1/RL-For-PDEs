@@ -145,49 +145,61 @@ def mesh_figure(maps, seed):
     save(fig, "03_space_time_maps" if seed == 1 else f"03_space_time_maps_seed{seed}")
 
 
-def stencil_figure(maps, seed):
+def draw_choices(fig, cell, maps, seed, ratios=(1.03, 1), column=False):
+    """Choice map (panel a) and diagrams of the four most frequent shapes (2x2, or one column), inside one gridspec cell."""
     menu=np.load(DATA / "menu.npy")
     ids=maps[seed]["actions"]
     counter=Counter(int(i) for i in ids if i>=0)
     common=counter.most_common(4)
-    fig=plt.figure(figsize=(7.05,3.65),layout="constrained")
-    outer=fig.add_gridspec(1,2,width_ratios=[1.03,1])
-    ax=fig.add_subplot(outer[0]); forms=outer[1].subgridspec(2,2)
+    outer=cell.subgridspec(1,2,width_ratios=ratios)
+    ax=fig.add_subplot(outer[0]); forms=outer[1].subgridspec(4,1) if column else outer[1].subgridspec(2,2)
     xy=maps[seed]["nodes"][:len(ids)]*[DX,DT]
     ax.scatter(*xy.T,s=4,c="#BAC6CC",linewidths=0)
     ax.scatter(*xy[ids<0].T,s=5,c="#697783",marker="x",lw=.5)
     for k,((idx,count),color) in enumerate(zip(common,SHAPES)):
         ax.scatter(*xy[ids==idx].T,c=color,s=6.0,linewidths=0)
-        bx=fig.add_subplot(forms[k//2,k%2]); offsets=menu[idx]
+        bx=fig.add_subplot(forms[k,0] if column else forms[k//2,k%2]); offsets=menu[idx]
         candidates=np.array([(i,j) for i in range(-3,4) for j in (-3,-2,-1)])
         bx.scatter(*candidates.T,c="#C9D3D8",s=8,linewidths=0)
         bx.add_collection(LineCollection([[o,(0,0)] for o in offsets],colors=color,lw=1,alpha=.7))
         bx.scatter(*offsets.T,c=color,s=22,zorder=3,linewidths=0)
         bx.scatter(0,0,marker="*",s=40,color=INK)
         bx.set(xlim=(-3.5,3.5),ylim=(-3.4,.4),aspect="equal",xticks=[-3,0,3],yticks=[-3,-2,-1,0])
-        bx.set_title(f"Shape {k+1}   {count/sum(counter.values()):.1%}",loc="left",fontsize=8,color=color)
-        if k>=2: bx.set_xlabel(r"$\Delta i$")
-        if k%2==0: bx.set_ylabel(r"$\Delta n$")
+        bx.set_title(f"Shape {k+1}   {count/sum(counter.values()):.1%}",loc="left",fontsize=7 if column else 8,color=color)
+        if column: bx.tick_params(labelsize=6); bx.set_yticks([-3,0]); bx.set_xticks([-3,0,3] if k==3 else [])
+        if k==3 or (k==2 and not column): bx.set_xlabel(r"$\Delta i$")
+        if column or k%2==0: bx.set_ylabel(r"$\Delta n$",labelpad=1 if column else None)
     ax.set(xlabel="$x$",ylabel="$t$",xlim=(-.015,1.015),ylim=(-.003,Z[1]*DT*1.05))
     panel(ax,"a",f"Stencil choices · seed {seed}")
     ax.legend(handles=[Line2D([],[],marker="o",ls="",color="#BAC6CC",label="Other choices",ms=4),
                        Line2D([],[],marker="x",ls="",color="#697783",label="Forced",ms=4)],
               loc="upper right",handletextpad=.25)
+
+
+def stencil_figure(maps, seed):
+    fig=plt.figure(figsize=(7.05,3.65),layout="constrained")
+    draw_choices(fig, fig.add_gridspec(1,1)[0], maps, seed)
     save(fig, "04_stencil_choices" if seed == 1 else f"04_stencil_choices_seed{seed}")
+
+
+def influence_profile(d):
+    """Per computed time level: t, |beta|-weighted mean x and weighted standard deviation in x."""
+    n=int(d["n_computed"]); xy=d["nodes"][:n]
+    weights=np.abs(d["beta"][:n]); centres=[]; widths=[]; times=[]
+    for it in np.unique(xy[:,1]):
+        which=xy[:,1]==it; w=weights[which]; x=xy[which,0]*DX
+        if w.sum()==0: continue
+        centre=np.average(x,weights=w)
+        centres.append(centre); widths.append(np.sqrt(np.average((x-centre)**2,weights=w)))
+        times.append(it*DT)
+    return times,centres,widths
 
 
 def physical_figure(maps):
     char=np.loadtxt(DATA/"characteristic.csv",delimiter=",",skiprows=1)
     fig,axes=plt.subplots(1,2,figsize=(7.05,3.15),sharey=True,layout="constrained")
     for key,color in zip(("fixed",*SEEDS),("#757D82",*SEED_COLORS)):
-        d=maps[key]; n=int(d["n_computed"]); xy=d["nodes"][:n]
-        weights=np.abs(d["beta"][:n]); centres=[]; widths=[]; times=[]
-        for it in np.unique(xy[:,1]):
-            which=xy[:,1]==it; w=weights[which]; x=xy[which,0]*DX
-            if w.sum()==0: continue
-            centre=np.average(x,weights=w)
-            centres.append(centre); widths.append(np.sqrt(np.average((x-centre)**2,weights=w)))
-            times.append(it*DT)
+        times,centres,widths=influence_profile(maps[key])
         for ax,vals in zip(axes,(centres,widths)):
             ax.plot(vals,times,color=color,lw=1.25,alpha=.95,
                     linestyle={"fixed": ":", 1:"-", 3:"--", 5:"-."}[key],
