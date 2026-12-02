@@ -1,4 +1,4 @@
-"""Lax-Wendroff dependence cone at its own largest stable dt next to the lowest-score and learned backward maps."""
+"""Lax-Wendroff dependence cone at its own largest stable dt next to the fixed-stencil and learned backward maps."""
 import json
 
 import numpy as np
@@ -50,14 +50,14 @@ def sci(v):
 
 def main():
     lw, tau, reference = lw_map()
-    rule = np.load(DATA / "rule_map.npz")
+    rule = np.load(DATA / "fixed_map.npz")         # evaluate_fixed_map.py
     learned = {s: np.load(DATA / f"seed{s}_map.npz") for s in SEEDS}
     datasets = [lw, rule, *learned.values()]
     norm = Normalize(min(m["u"].min() for m in datasets), max(m["u"].max() for m in datasets))
     for seed in SEEDS:
         fig, axes = plt.subplots(1, 3, figsize=(10.4, 3.45), sharex=True, sharey=True, layout="constrained")
         panels = [(lw, tau, "Lax–Wendroff (largest stable $\\Delta t$)"),
-                  (rule, DT, "Backward map, lowest-score rule"),
+                  (rule, DT, "Backward map, fixed stencil"),
                   (learned[seed], DT, f"Backward map, learned (seed {seed})")]
         for ax, letter, (m, dt, title) in zip(axes, "abc", panels):
             xy = m["nodes"] * [DX, dt]
