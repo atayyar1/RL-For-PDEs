@@ -145,7 +145,7 @@ def mesh_figure(maps, seed):
     save(fig, "03_space_time_maps" if seed == 1 else f"03_space_time_maps_seed{seed}")
 
 
-def draw_choices(fig, cell, maps, seed, ratios=(1.03, 1), column=False):
+def draw_choices(fig, cell, maps, seed, ratios=(1.03, 1), column=False, title=None):
     """Choice map (panel a) and diagrams of the four most frequent shapes (2x2, or one column), inside one gridspec cell."""
     menu=np.load(DATA / "menu.npy")
     ids=maps[seed]["actions"]
@@ -170,7 +170,7 @@ def draw_choices(fig, cell, maps, seed, ratios=(1.03, 1), column=False):
         if k==3 or (k==2 and not column): bx.set_xlabel(r"$\Delta i$")
         if column or k%2==0: bx.set_ylabel(r"$\Delta n$",labelpad=1 if column else None)
     ax.set(xlabel="$x$",ylabel="$t$",xlim=(-.015,1.015),ylim=(-.003,Z[1]*DT*1.05))
-    panel(ax,"a",f"Stencil choices · seed {seed}")
+    panel(ax,"a",title or f"Stencil choices · seed {seed}")
     ax.legend(handles=[Line2D([],[],marker="o",ls="",color="#BAC6CC",label="Other choices",ms=4),
                        Line2D([],[],marker="x",ls="",color="#697783",label="Forced",ms=4)],
               loc="upper right",handletextpad=.25)

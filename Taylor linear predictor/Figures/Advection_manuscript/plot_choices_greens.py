@@ -11,11 +11,11 @@ def main(seed, maps, row=False):
     if row:                                           # one row: choice map | smaller shapes | panel b
         fig = plt.figure(figsize=(10.2, 3.3), layout="constrained")
         cells = fig.add_gridspec(1, 2, width_ratios=[1.35, 1])
-        draw_choices(fig, cells[0], maps, seed, ratios=(1, .32), column=True)
+        draw_choices(fig, cells[0], maps, seed, ratios=(1, .32), column=True, title="Stencil choices")
     else:
         fig = plt.figure(figsize=(7.05, 5.6), layout="constrained")
         cells = fig.add_gridspec(2, 1, height_ratios=[3.3, 2.3])
-        draw_choices(fig, cells[0], maps, seed)
+        draw_choices(fig, cells[0], maps, seed, title="Stencil choices")
     ax = fig.add_subplot(cells[1])
     learned_panel(ax, focus=seed)
     grid(ax)
