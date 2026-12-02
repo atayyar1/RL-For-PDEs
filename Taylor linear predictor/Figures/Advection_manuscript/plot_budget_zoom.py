@@ -8,8 +8,12 @@ from plot_advection import (SCHEMES, NAMES, PALETTE, SEEDS, MARKERS, SEED_COLORS
 
 
 def at_budget(records, points):
-    costs, errors = np.asarray(records, dtype=float).T
-    assert np.all(np.diff(costs) > 0)
+    # Point counts need not grow with n (a finer grid can allow a larger stable dt, or small cones coincide):
+    # sort by cost and keep the lower error at equal cost.
+    best = {}
+    for c, e in records:
+        best[c] = min(e, best.get(c, np.inf))
+    costs, errors = np.array(sorted(best.items())).T
     if not costs[0] <= points <= costs[-1]:       # outside the grids' range: no classical curve to compare with
         return np.nan
     return np.exp(np.interp(np.log(points), np.log(costs), np.log(errors)))

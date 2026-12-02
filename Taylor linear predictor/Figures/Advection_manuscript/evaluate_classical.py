@@ -65,10 +65,13 @@ def run(env, step, n_steps, t_end, X):
 
 
 def stable_steps(env, step, X):
-    """Fewest steps over [0, T] such that N, N+1, N+3, N+7 steps all stay stable with max error < 0.05."""
+    """Fewest steps over [0, T] such that N, N+1, N+3, N+7 steps all stay stable, with max error below
+    max(0.05, twice the same scheme's error at a very small dt on this grid): coarse grids are judged against
+    their own spatial error, which alone exceeds 0.05 there."""
     T, uT = env["T"], env["u_true"](X, env["T"])
-    ok = lambda N: all((u := run(env, step, M, T, X)) is not None and np.abs(u - uT).max() < 0.05 for M in (N, N + 1, N + 3, N + 7))
-    hi = 8
+    tol = max(0.05, 2 * np.abs(run(env, step, 4096, T, X) - uT).max())
+    ok = lambda N: all((u := run(env, step, M, T, X)) is not None and np.abs(u - uT).max() < tol for M in (N, N + 1, N + 3, N + 7))
+    hi = 1
     while not ok(hi):
         hi *= 2
     lo = hi // 2

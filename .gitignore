@@ -71,3 +71,4 @@ Thumbs.db
 
 # figure data for the Burgers manuscript plots (small, needed to redraw them)
 !Taylor linear predictor/Figures/Burgers_manuscript/data/*.npz
+!Taylor linear predictor/Figures/Advection_manuscript/data/*.npz

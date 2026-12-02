@@ -1,0 +1,46 @@
+{
+  "notebook": "16. Backward Advection Standalone reduced state machine 2dt.ipynb",
+  "dt": 0.018518518518518517,
+  "training_menu_queries": [
+    [
+      25,
+      15
+    ],
+    [
+      15,
+      12
+    ],
+    [
+      35,
+      12
+    ],
+    [
+      25,
+      10
+    ]
+  ],
+  "example_query": [
+    25,
+    17
+  ],
+  "checkpoints": {
+    "1": {
+      "file": "advection_multi_2dt_wall_seed1_best.zip",
+      "path": "agents\\advection_multi_2dt_wall_seed1_best.zip",
+      "steps": 9800000,
+      "sha256": "a505c4bfd9cc1327e7679b9f1baa0de4c792dee38e1205a08f5947967e22bbd7"
+    },
+    "3": {
+      "file": "advection_multi_2dt_wall_seed3_best.zip",
+      "path": "agents\\advection_multi_2dt_wall_seed3_best.zip",
+      "steps": 10000000,
+      "sha256": "6409171692527b98887be7ee76b7f1b555c1ebf154330bd4e3150c31da01773b"
+    },
+    "5": {
+      "file": "advection_multi_2dt_wall_seed5_best.zip",
+      "path": "agents\\advection_multi_2dt_wall_seed5_best.zip",
+      "steps": 9900000,
+      "sha256": "29d29347020a73ca9bba0ba46bd311ae3fe45a12eb9a3b3a3f90717e429d49b5"
+    }
+  }
+}
